@@ -378,7 +378,7 @@
     <div class="howto">
       點畫面上的物件探索　·　選取物品後，再點物件使用<br>
       選一件物品、再點另一件，可以組合　·　卡住時點上方「提示」<br>
-      主廳有恐怖背景音樂，進新房會放《囍》「正月十八」那段　·　建議戴耳機
+      全部房間都是主廳的恐怖背景音樂，破關會放《囍》　·　建議戴耳機
     </div>
     <button class="bigBtn" id="startBtn">入 宅</button>
     <div class="credit">製 作 ： 圓 圓</div>
@@ -686,14 +686,15 @@ function suonaFar(){
   o.start(t); vib.start(t); o.stop(t+2.2); vib.stop(t+2.2);
 }
 
-/* ================= 房間音樂（YouTube） =================
-   主廳：恐怖背景音樂整首循環；新房：《囍》只放「正月十八」段 3:02–3:22 循環。
+/* ================= 音樂（YouTube） =================
+   全部房間都用主廳的恐怖背景音樂，整首循環、換房不切歌也不重頭播；
+   破關（推開大門）才切《囍》，從「正月十八」3:02 那段開始放。
    播放器在開場畫面時就先載好、靜音待命，玩家點「入宅」那一下（使用者手勢）
    直接解除靜音播放。播放器永遠藏在場景後面，不浮出、不露廣告介面；
    若被瀏覽器擋下或暫停，下一次點畫面任何地方就靜靜接著播。 */
 var TRACKS={
   hall:{id:"0_h4e6kw660",start:0,end:0,title:"主廳音樂"},
-  bedroom:{id:"AMEv4ncoQxg",start:182,end:202,title:"新房音樂《囍》"}
+  ending:{id:"AMEv4ncoQxg",start:182,end:0,title:"破關音樂《囍》"}
 };
 var ytPlayer=null, ytFrame=null, ytPoll=null, ytTrackKey=null, ytWantedRoom=null;
 var ytReady=false, ytMusicStarted=false, ytCheckTimer=null;
@@ -725,7 +726,7 @@ function ytPause(){
 function scheduleMusicCheck(room){
   if(ytCheckTimer) clearTimeout(ytCheckTimer);
   ytCheckTimer=setTimeout(function(){
-    if(ytWantedRoom!==room || !S.sound || S.ended) return;
+    if(ytWantedRoom!==room || !S.sound) return;
     if(!ytPlayer && !ytFrame) createFallbackPlayer(room);
     else if(!ytIsPlaying()) ytPlay();
     scheduleMusicCheck(room); /* 靜靜守著：被擋下或被暫停就自己接著播，永遠不浮出來 */
@@ -779,7 +780,7 @@ function createYtPlayer(){
           e.target.seekTo(t.start,true); ytPlay();
         }else if(e.data===YT.PlayerState.CUED || e.data===YT.PlayerState.UNSTARTED){
           ytPlay();
-        }else if(e.data===YT.PlayerState.PAUSED && S.started && S.sound && !S.ended){
+        }else if(e.data===YT.PlayerState.PAUSED && S.started && S.sound){
           scheduleMusicCheck(ytWantedRoom);
         }
       },
@@ -798,30 +799,31 @@ function createYtPlayer(){
   }
 }
 function startRoomMusic(room){
-  var track=TRACKS[room];
-  ytWantedRoom=track?room:null;
-  if(!track){ ytPause(); return; }
+  /* 所有房間共用主廳音樂，只有破關（ending）切《囍》 */
+  var trackKey=(room==="ending")?"ending":"hall";
+  var track=TRACKS[trackKey];
+  ytWantedRoom=trackKey;
   if(ytPlayer && ytReady){
-    if(ytTrackKey!==room){
-      ytTrackKey=room;
+    if(ytTrackKey!==trackKey){
+      ytTrackKey=trackKey;
       try{
         var opts={videoId:track.id,startSeconds:track.start};
         if(track.end) opts.endSeconds=track.end;
         ytPlayer.loadVideoById(opts);
       }catch(e){}
-    }else if(room==="bedroom" || !ytMusicStarted){
+    }else if(!ytMusicStarted){
       try{ ytPlayer.seekTo(track.start,true); }catch(e){}
     }
+    /* 同一首就讓它繼續播，換房不重頭 */
     ytMusicStarted=true;
     ytPlay(); /* 在玩家點擊的手勢裡同步呼叫，瀏覽器才放行出聲 */
   }else if(ytFrame){
-    if(ytTrackKey!==room){
-      ytTrackKey=room;
+    if(ytTrackKey!==trackKey){
+      ytTrackKey=trackKey;
       ytFrame.src="https://www.youtube.com/embed/"+track.id+"?autoplay=1&start="+track.start
         +(track.end?"&end="+track.end:"")
         +"&loop=1&playlist="+track.id+"&controls=0&rel=0&playsinline=1&enablejsapi=1&iv_load_policy=3&disablekb=1&fs=0";
     }else{
-      if(room==="bedroom") ytCmd("seekTo",[track.start,true]);
       ytPlay();
     }
     ytMusicStarted=true;
@@ -829,19 +831,14 @@ function startRoomMusic(room){
   /* 播放器還沒載好時，onReady 會再呼叫一次 startRoomMusic */
   [600,1600,3000].forEach(function(ms){
     setTimeout(function(){
-      if(ytWantedRoom===room && ytReady && !ytIsPlaying()) ytPlay();
+      if(ytWantedRoom===trackKey && ytReady && !ytIsPlaying()) ytPlay();
     },ms);
   });
-  scheduleMusicCheck(room);
-}
-function stopRoomMusic(){
-  ytWantedRoom=null;
-  if(ytCheckTimer){ clearTimeout(ytCheckTimer); ytCheckTimer=null; }
-  ytPause();
+  scheduleMusicCheck(trackKey);
 }
 /* 瀏覽器若擋下自動播放，玩家下一次點畫面任何地方就直接接著播，不用找播放鍵 */
 document.addEventListener("pointerdown",function(){
-  if(S.started && !S.ended && ytWantedRoom && ytReady && !ytIsPlaying()) ytPlay();
+  if(S.started && ytWantedRoom && ytReady && !ytIsPlaying()) ytPlay();
 },true);
 /* 開場就先把播放器載好待命 */
 window.onYouTubeIframeAPIReady=function(){ createYtPlayer(); };
@@ -1447,7 +1444,7 @@ function tryPlace(itemId){
 /* ================= 結局 ================= */
 function ending(){
   S.ended=true;
-  stopRoomMusic();
+  startRoomMusic("ending"); /* 破關：切《囍》 */
   unlockSnd(); creak();
   say("你推開大門。符紙從門縫上飄落，落在你腳邊，化成灰。");
   setTimeout(function(){
@@ -1601,7 +1598,7 @@ $("soundBtn").addEventListener("click",function(){
   S.sound=!S.sound;
   this.textContent=S.sound?"聲 音 開":"聲 音 關";
   if(master) master.gain.value=S.sound?0.9:0;
-  if(S.sound){ initAudio(); if(S.started) startRoomMusic(S.room); }
+  if(S.sound){ initAudio(); if(S.started) startRoomMusic(S.ended?"ending":S.room); }
   else{
     if(ytPlayer && ytPlayer.mute){ try{ ytPlayer.mute(); }catch(e){} }
     else ytCmd("mute");
